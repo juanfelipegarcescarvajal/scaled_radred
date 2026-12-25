@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scalemons Pokédex Viewer</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            surface: {
+              900: '#0b0f17',
+              800: '#121826',
+              700: '#1a2234',
+              600: '#253047',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Custom scrollbar for dark dex aesthetic */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0f17;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #253047;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3b4b6b;
+    }
+    /* Sticky table header blur effect */
+    .sticky-header th {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(8px);
+    }
+  </style>
+</head>
+<body class="bg-surface-900 text-slate-100 font-sans min-h-screen flex flex-col antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Top Navigation / Header -->
+  <header class="border-b border-slate-800/80 bg-surface-800/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-rose-500/20 shrink-0">
+          <!-- Minimal Pokéball SVG -->
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h6m6 0h6" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white flex items-center gap-2">
+            Scalemons Dex
+            <span id="datasetBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              DEMO DATA
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400">Showdown-style base stat viewer for <code class="text-slate-300">scalemons_dex.csv</code></p>
+        </div>
+      </div>
+
+      <!-- Actions: Search & Upload -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <div class="relative flex-1 sm:w-64">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Search name or #index..."
+            class="w-full pl-9 pr-8 py-2 rounded-xl bg-surface-900 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition"
+          />
+          <button id="clearSearchBtn" title="Clear search" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <label class="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 transition select-none">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
+          </svg>
+          <span>Load CSV</span>
+          <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 flex flex-col gap-5">
+
+    <!-- Status / Error Message Banner -->
+    <div id="statusBanner" class="hidden rounded-xl px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 border"></div>
+
+    <!-- Summary Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-surface-800 border border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="text-xs font-medium text-slate-400 uppercase tracking-wider">Pokémon Loaded</div>
+        <div id="statTotalCount" class="mt-1 text-2xl font-extrabold text-white tabular-nums">0</div>
+        <div id="statVisibleCount" class="text-xs text-slate-500 mt-0.5">Showing 0</div>
+      </div>
+
+      <div class="bg-surface-800 border border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="text-xs font-medium text-slate-400 uppercase tracking-wider">Average BST</div>
+        <div id="statAvgBst" class="mt-1 text-2xl font-extrabold text-indigo-300 tabular-nums">0</div>
+        <div class="text-xs text-slate-500 mt-0.5">Target: 600</div>
+      </div>
+
+      <div class="bg-surface-800 border border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="text-xs font-medium text-slate-400 uppercase tracking-wider">BST Outliers</div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span id="statOutlierCount" class="text-2xl font-extrabold text-white tabular-nums">0</span>
+          <span id="statOutlierBadge" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
+            ±10 from 600
+          </span>
+        </div>
+        <button id="filterOutliersBtn" class="text-xs text-indigo-400 hover:text-indigo-300 font-medium mt-0.5 transition">
+          Show outliers only
+        </button>
+      </div>
+
+      <!-- Compact Drag & Drop Zone -->
+      <div
+        id="dropZone"
+        class="bg-surface-800/70 border-2 border-dashed border-slate-700 hover:border-indigo-500/70 rounded-2xl p-4 flex flex-col items-center justify-center text-center cursor-pointer transition group"
+      >
+        <svg class="w-5 h-5 text-slate-400 group-hover:text-indigo-400 transition mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+        <span class="text-xs font-semibold text-slate-300 group-hover:text-white transition">Drop CSV file here</span>
+        <span class="text-[11px] text-slate-500">or click to browse</span>
+      </div>
+    </section>
+
+    <!-- Dex Table Container -->
+    <section class="bg-surface-800 border border-slate-800 rounded-2xl shadow-xl overflow-hidden flex-1 flex flex-col">
+      <div class="overflow-x-auto flex-1">
+        <table class="w-full text-left border-collapse min-w-[820px]">
+          <thead class="sticky-header bg-surface-700/95 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-700/80 select-none">
+            <tr>
+              <th data-sort="index" class="py-3 px-4 w-20 cursor-pointer hover:text-white transition">
+                <div class="flex items-center gap-1"># <span class="sort-icon text-slate-600">↕</span></div>
+              </th>
+              <th data-sort="name" class="py-3 px-4 w-44 cursor-pointer hover:text-white transition">
+                <div class="flex items-center gap-1">Pokémon <span class="sort-icon text-slate-600">↕</span></div>
+              </th>
+              <th data-sort="hp" class="py-3 px-3 cursor-pointer hover:text-white transition">
+                <div class="flex items-center gap-1">HP <span class="sort-icon text-slate-600">↕</span></div>
+              </th>
+              <th data-sort="atk" class="py-3 px-3 cursor-pointer hover:text-white transition">
+                <div class="flex items-center gap-1">Atk <span class="sort-icon text-slate-600">↕</span></div>
+              </th>
+              <th data-sort="def" class="py-3 px-3 cursor-pointer hover:text-white transition">
+                <div class="flex items-center gap-1">Def <span class="sort-icon text-slate-600">↕</span></div>
+              </th>
+              <th data-sort="spa" class="py-3 px-3 cursor-pointer hover:text-white transition">
+                <div class="flex items-center gap-1">SpA <span class="sort-icon text-slate-600">↕</span></div>
+              </th>
+              <th data-sort="spd" class="py-3 px-3 cursor-pointer hover:text-white transition">
+                <div class="flex items-center gap-1">SpD <span class="sort-icon text-slate-600">↕</span></div>
+              </th>
+              <th data-sort="spe" class="py-3 px-3 cursor-pointer hover:text-white transition">
+                <div class="flex items-center gap-1">Spe <span class="sort-icon text-slate-600">↕</span></div>
+              </th>
+              <th data-sort="bst" class="py-3 px-4 w-28 text-right cursor-pointer hover:text-white transition">
+                <div class="flex items-center justify-end gap-1">BST <span class="sort-icon text-slate-600">↕</span></div>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="dexTableBody" class="divide-y divide-slate-800/70 text-sm">
+            <!-- Rows injected via JavaScript -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="hidden py-16 text-center px-4">
+        <div class="text-slate-500 text-sm font-medium">No Pokémon match your current filter.</div>
+        <button id="resetFiltersBtn" class="mt-3 px-4 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-xs font-semibold text-slate-200 transition">
+          Reset Filters
+        </button>
+      </div>
+    </section>
+
+    <!-- Footer Legend -->
+    <footer class="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 px-1 pb-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="font-medium text-slate-400">Stat bar scale:</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#f34444]"></span>&lt; 50</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ff7f0f]"></span>50–69</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ffdd57]"></span>70–89</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#a0e515]"></span>90–109</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#23cd5e]"></span>110–139</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#00c2b8]"></span>140+</span>
+      </div>
+      <div>Supports columns: <code class="text-slate-400">index, name, hp, attack, def/defense, speed, spatk/spa, spdef/spd, bst</code></div>
+    </footer>
+  </main>
+
+  <script>
+    // Small sample dataset preloaded as a demo (approximate Scalemons BST 600 values)
+    const DEMO_DATA = [
+      { index: 1, name: 'Bulbasaur', hp: 45, atk: 101, def: 101, spa: 134, spd: 134, spe: 92, bst: 607 },
+      { index: 4, name: 'Charmander', hp: 39, atk: 108, def: 90, spa: 125, spd: 104, spe: 135, bst: 601 },
+      { index: 7, name: 'Squirtle', hp: 44, atk: 99, def: 134, spa: 103, spd: 132, spe: 88, bst: 600 },
+      { index: 10, name: 'Caterpie', hp: 45, atk: 111, def: 130, spa: 74, spd: 74, spe: 167, bst: 601 },
+      { index: 25, name: 'Pikachu', hp: 35, atk: 109, def: 79, spa: 99, spd: 99, spe: 178, bst: 599 },
+      { index: 94, name: 'Gengar', hp: 60, atk: 80, def: 74, spa: 159, spd: 92, spe: 135, bst: 600 },
+      { index: 149, name: 'Dragonite', hp: 91, atk: 134, def: 95, spa: 100, spd: 100, spe: 80, bst: 600 },
+      { index: 191, name: 'Sunkern', hp: 30, atk: 114, def: 114, spa: 114, spd: 114, spe: 114, bst: 600 },
+      { index: 213, name: 'Shuckle', hp: 20, atk: 12, def: 255, spa: 12, spd: 255, spe: 6, bst: 560 },
+      { index: 242, name: 'Blissey', hp: 255, atk: 12, def: 12, spa: 91, spd: 164, spe: 67, bst: 601 },
+      { index: 445, name: 'Garchomp', hp: 108, atk: 130, def: 95, spa: 80, spd: 85, spe: 102, bst: 600 },
+      { index: 999, name: 'Gimmighoul', hp: 45, atk: 65, def: 152, spa: 163, spd: 152, spe: 22, bst: 599 }
+    ];
+
+    // Application state
+    let allPokemon = [...DEMO_DATA];
+    let sortKey = 'index';
+    let sortDir = 'asc'; // 'asc' | 'desc'
+    let onlyOutliers = false;
+
+    // DOM Elements
+    const tableBody = document.getElementById('dexTableBody');
+    const emptyState = document.getElementById('emptyState');
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const csvFileInput = document.getElementById('csvFileInput');
+    const dropZone = document.getElementById('dropZone');
+    const statusBanner = document.getElementById('statusBanner');
+    const datasetBadge = document.getElementById('datasetBadge');
+    const statTotalCount = document.getElementById('statTotalCount');
+    const statVisibleCount = document.getElementById('statVisibleCount');
+    const statAvgBst = document.getElementById('statAvgBst');
+    const statOutlierCount = document.getElementById('statOutlierCount');
+    const statOutlierBadge = document.getElementById('statOutlierBadge');
+    const filterOutliersBtn = document.getElementById('filterOutliersBtn');
+    const resetFiltersBtn = document.getElementById('resetFiltersBtn');
+    const sortHeaders = document.querySelectorAll('th[data-sort]');
+
+    /**
+     * Show a non-blocking banner notification.
+     */
+    function showBanner(message, type = 'info') {
+      const styles = {
+        success: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300',
+        error: 'bg-rose-500/10 border-rose-500/30 text-rose-300',
+        info: 'bg-indigo-500/10 border-indigo-500/30 text-indigo-300'
+      };
+      statusBanner.className = `rounded-xl px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 border ${styles[type] || styles.info}`;
+      statusBanner.innerHTML = `
+        <span>${escapeHtml(message)}</span>
+        <button onclick="document.getElementById('statusBanner').classList.add('hidden')" class="opacity-70 hover:opacity-100 text-xs font-bold px-2 py-0.5 rounded">Dismiss</button>
+      `;
+      statusBanner.classList.remove('hidden');
+    }
+
+    /**
+     * Escape HTML to prevent XSS from CSV contents.
+     */
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * Showdown Dex-style color for a base stat value.
+     */
+    function getStatColor(val) {
+      if (val < 50) return '#f34444';   // Red
+      if (val < 70) return '#ff7f0f';   // Orange
+      if (val < 90) return '#ffdd57';   // Yellow
+      if (val < 110) return '#a0e515';  // Lime
+      if (val < 140) return '#23cd5e';  // Green
+      return '#00c2b8';                 // Teal / Cyan
+    }
+
+    /**
+     * Parse a CSV string handling quoted fields cleanly.
+     */
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let cell = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (ch === '"' && inQuotes && next === '"') {
+          cell += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          row.push(cell.trim());
+          cell = '';
+        } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+          if (ch === '\r' && next === '\n') i++;
+          row.push(cell.trim());
+          if (row.some(c => c !== '')) rows.push(row);
+          row = [];
+          cell = '';
+        } else {
+          cell += ch;
+        }
+      }
+      if (cell.length > 0 || row.length > 0) {
+        row.push(cell.trim());
+        if (row.some(c => c !== '')) rows.push(row);
+      }
+      return rows;
+    }
+
+    /**
+     * Normalize a header string for flexible column matching.
+     */
+    function normalizeHeader(h) {
+      return h.toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    /**
+     * Find the index of the first matching column alias.
+     */
+    function findCol(headers, aliases) {
+      for (const alias of aliases) {
+        const idx = headers.indexOf(alias);
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    }
+
+    /**
+     * Process an uploaded CSV file into Pokémon objects.
+     */
+    function handleCsvText(text, fileName) {
+      try {
+        const rows = parseCSV(text);
+        if (rows.length < 2) {
+          throw new Error('CSV file must include a header row and at least one data row.');
+        }
+
+        const headers = rows[0].map(normalizeHeader);
+        const colIdx = {
+          index: findCol(headers, ['index', 'id', 'num', 'dex', 'no']),
+          name: findCol(headers, ['name', 'species', 'pokemon', 'mon']),
+          hp: findCol(headers, ['hp']),
+          atk: findCol(headers, ['attack', 'atk']),
+          def: findCol(headers, ['def', 'defense', 'defence']),
+          spa: findCol(headers, ['spatk', 'spattack', 'spa', 'specialattack']),
+          spd: findCol(headers, ['spdef', 'spdefense', 'spd', 'specialdefense']),
+          spe: findCol(headers, ['speed', 'spe']),
+          bst: findCol(headers, ['bst', 'total', 'basestattotal'])
+        };
+
+        if (colIdx.hp === -1 || colIdx.atk === -1 || colIdx.def === -1 || colIdx.spa === -1 || colIdx.spd === -1 || colIdx.spe === -1) {
+          throw new Error('Could not find all 6 base stat columns (hp, attack, def/defense, spatk/spa, spdef/spd, speed).');
+        }
+
+        const parsed = [];
+        for (let i = 1; i < rows.length; i++) {
+          const r = rows[i];
+          const hp = parseInt(r[colIdx.hp], 10) || 0;
+          const atk = parseInt(r[colIdx.atk], 10) || 0;
+          const def = parseInt(r[colIdx.def], 10) || 0;
+          const spa = parseInt(r[colIdx.spa], 10) || 0;
+          const spd = parseInt(r[colIdx.spd], 10) || 0;
+          const spe = parseInt(r[colIdx.spe], 10) || 0;
+          const rawBst = colIdx.bst !== -1 ? parseInt(r[colIdx.bst], 10) : NaN;
+          const bst = Number.isFinite(rawBst) ? rawBst : (hp + atk + def + spa + spd + spe);
+
+          const index = colIdx.index !== -1 && !isNaN(parseInt(r[colIdx.index], 10))
+            ? parseInt(r[colIdx.index], 10)
+            : i - 1;
+          const name = colIdx.name !== -1 && r[colIdx.name]
+            ? r[colIdx.name]
+            : `Pokémon #${index}`;
+
+          parsed.push({ index, name, hp, atk, def, spa, spd, spe, bst });
+        }
+
+        allPokemon = parsed;
+        onlyOutliers = false;
+        datasetBadge.textContent = fileName.length > 22 ? fileName.slice(0, 19) + '...' : fileName;
+        datasetBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        showBanner(`Loaded ${parsed.length} Pokémon from ${fileName}.`, 'success');
+        updateUI();
+      } catch (err) {
+        showBanner(`Error reading CSV: ${err.message}`, 'error');
+      }
+    }
+
+    /**
+     * Read a File object from input or drag-and-drop.
+     */
+    function loadFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => handleCsvText(e.target.result, file.name);
+      reader.onerror = () => showBanner('Failed to read the selected file.', 'error');
+      reader.readAsText(file);
+    }
+
+    /**
+     * Render a single stat cell with Showdown-style bar.
+     */
+    function renderStatCell(val) {
+      const pct = Math.min(100, Math.round((val / 255) * 100));
+      const color = getStatColor(val);
+      return `
+        <td class="py-2.5 px-3">
+          <div class="flex items-center gap-2 min-w-[82px]">
+            <span class="w-7 text-right font-mono text-xs font-semibold tabular-nums text-slate-200">${val}</span>
+            <div class="flex-1 h-2 bg-surface-900 rounded-full overflow-hidden border border-slate-800/80">
+              <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background-color:${color};"></div>
+            </div>
+          </div>
+        </td>
+      `;
+    }
+
+    /**
+     * Update summary cards, sort indicators, and table rows.
+     */
+    function updateUI() {
+      const query = searchInput.value.trim().toLowerCase();
+      clearSearchBtn.classList.toggle('hidden', query === '');
+
+      // Calculate dataset-wide stats
+      const total = allPokemon.length;
+      const sumBst = allPokemon.reduce((acc, p) => acc + p.bst, 0);
+      const avgBst = total > 0 ? Math.round((sumBst / total) * 10) / 10 : 0;
+      const outliers = allPokemon.filter(p => Math.abs(p.bst - 600) > 10).length;
+
+      statTotalCount.textContent = total.toLocaleString();
+      statAvgBst.textContent = avgBst.toLocaleString();
+      statOutlierCount.textContent = outliers.toLocaleString();
+      statOutlierBadge.classList.toggle('hidden', outliers === 0);
+      filterOutliersBtn.textContent = onlyOutliers ? 'Show all Pokémon' : 'Show outliers only';
+
+      // Filter
+      let filtered = allPokemon.filter(p => {
+        if (onlyOutliers && Math.abs(p.bst - 600) <= 10) return false;
+        if (!query) return true;
+        return p.name.toLowerCase().includes(query) || String(p.index).includes(query);
+      });
+
+      // Sort
+      filtered.sort((a, b) => {
+        const av = a[sortKey];
+        const bv = b[sortKey];
+        let cmp = 0;
+        if (typeof av === 'string') {
+          cmp = av.localeCompare(bv);
+        } else {
+          cmp = av - bv;
+        }
+        return sortDir === 'asc' ? cmp : -cmp;
+      });
+
+      statVisibleCount.textContent = `Showing ${filtered.length.toLocaleString()}`;
+
+      // Update sort header icons
+      sortHeaders.forEach(th => {
+        const icon = th.querySelector('.sort-icon');
+        if (th.dataset.sort === sortKey) {
+          icon.textContent = sortDir === 'asc' ? '▲' : '▼';
+          icon.className = 'sort-icon text-indigo-400';
+          th.classList.add('text-white');
+        } else {
+          icon.textContent = '↕';
+          icon.className = 'sort-icon text-slate-600';
+          th.classList.remove('text-white');
+        }
+      });
+
+      // Render table
+      if (filtered.length === 0) {
+        tableBody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      const html = filtered.map(p => {
+        const isOutlier = Math.abs(p.bst - 600) > 10;
+        const bstClass = isOutlier
+          ? 'text-rose-300 bg-rose-500/10 border border-rose-500/30'
+          : 'text-slate-100 bg-surface-900/70 border border-slate-700/60';
+        return `
+          <tr class="hover:bg-surface-700/40 transition-colors">
+            <td class="py-2.5 px-4 font-mono text-xs text-slate-400 tabular-nums">#${String(p.index).padStart(3, '0')}</td>
+            <td class="py-2.5 px-4 font-semibold text-white truncate max-w-[180px]" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</td>
+            ${renderStatCell(p.hp)}
+            ${renderStatCell(p.atk)}
+            ${renderStatCell(p.def)}
+            ${renderStatCell(p.spa)}
+            ${renderStatCell(p.spd)}
+            ${renderStatCell(p.spe)}
+            <td class="py-2.5 px-4 text-right">
+              <span class="inline-block font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-md ${bstClass}" title="${isOutlier ? 'Deviates from 600 by more than 10' : 'Within Scalemons target range'}">
+                ${p.bst}
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tableBody.innerHTML = html;
+    }
+
+    // Event Listeners
+    searchInput.addEventListener('input', updateUI);
+    clearSearchBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      updateUI();
+      searchInput.focus();
+    });
+
+    filterOutliersBtn.addEventListener('click', () => {
+      onlyOutliers = !onlyOutliers;
+      updateUI();
+    });
+
+    resetFiltersBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      onlyOutliers = false;
+      updateUI();
+    });
+
+    sortHeaders.forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (sortKey === key) {
+          sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          sortKey = key;
+          // Default stats to descending (highest first), index/name to ascending
+          sortDir = (key === 'index' || key === 'name') ? 'asc' : 'desc';
+        }
+        updateUI();
+      });
+    });
+
+    // File input & Drag-and-Drop
+    csvFileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        loadFile(e.target.files[0]);
+        e.target.value = ''; // Allow re-uploading same file
+      }
+    });
+
+    dropZone.addEventListener('click', () => csvFileInput.click());
+
+    ['dragenter', 'dragover'].forEach(evt => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add('border-indigo-500', 'bg-indigo-500/10');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evt => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-500/10');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        loadFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    // Initial render
+    updateUI();
+  </script>
+</body>
+</html>
